@@ -3,11 +3,13 @@ package webserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"log/slog"
 	"net/http"
 	"time"
 	"zolo-platform-go/internal/api"
+	"zolo-platform-go/internal/config"
 )
 
 var (
@@ -16,12 +18,14 @@ var (
 
 func Start() (stopFunc func()) {
 
+	portNumber := fmt.Sprintf(":%d", config.Get().Application.ServerPort)
+
 	srv = &http.Server{
-		Addr:    ":8081",
+		Addr:    portNumber,
 		Handler: api.NewRouter(),
 	}
 
-	slog.Info("Server run on port :8081")
+	slog.Info("Starting the http service", "port", portNumber)
 	go func() {
 		err := srv.ListenAndServe()
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {

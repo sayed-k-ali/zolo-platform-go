@@ -6,6 +6,7 @@ import (
 	"zolo-platform-go/internal/db"
 
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
 
 func NewRouter() *gin.Engine {
@@ -18,12 +19,15 @@ func NewRouter() *gin.Engine {
 	r := gin.New()
 
 	r.Use(gin.Recovery())
+	r.Use(otelgin.Middleware("zoloapp"))
+	r.Use(JSONLoggingMiddleware())
 
 	r.GET("/healthz", h.HealthZ)
 	r.GET("/readyz", h.ReadyZ)
 
 	r.POST("/orders/:id/sync", h.PostOrderSync)
 	r.GET("/orders/:id/sync", h.GetOrderSync)
+	r.GET("/metrics", h.GetMetrics)
 
 	return r
 }

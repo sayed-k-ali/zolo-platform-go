@@ -1,8 +1,11 @@
 package components
 
 import (
+	"context"
 	"log/slog"
 	"os"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 func InitLogger(logLevel string) {
@@ -26,4 +29,16 @@ func InitLogger(logLevel string) {
 	}))
 
 	slog.SetDefault(logger)
+}
+
+// LogWithTrace returns the default JSON logger with trace_id (and span_id) attached.
+func LogWithTrace(ctx context.Context) *slog.Logger {
+	sc := trace.SpanFromContext(ctx).SpanContext()
+	if sc.IsValid() {
+		return slog.Default().With(
+			"trace_id", sc.TraceID().String(),
+			"span_id", sc.SpanID().String(),
+		)
+	}
+	return slog.Default()
 }

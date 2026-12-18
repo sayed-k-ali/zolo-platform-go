@@ -9,8 +9,9 @@ import (
 )
 
 type Config struct {
-	Database database `mapstructure:"database"`
-	ERP      erp      `mapstructure:"erp"`
+	Application application `mapstructure:"application"`
+	Database    database    `mapstructure:"database"`
+	ERP         erp         `mapstructure:"erp"`
 }
 
 var appConfig = &Config{}

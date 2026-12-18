@@ -9,10 +9,14 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"zolo-platform-go/internal/components"
 	"zolo-platform-go/internal/db"
 	"zolo-platform-go/internal/tenant"
 
 	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -68,13 +72,17 @@ func (h *handlers) PostOrderSync(c *gin.Context) {
 		return
 	}
 
-	traceID := ""
+	carrier := propagation.MapCarrier{}
+	otel.GetTextMapPropagator().Inject(c.Request.Context(), carrier)
+	traceParent := carrier.Get("traceparent")
+	traceID := trace.SpanFromContext(c.Request.Context()).SpanContext().TraceID().String()
 	if spanCtx := trace.SpanContextFromContext(c.Request.Context()); spanCtx.HasTraceID() {
 		traceID = spanCtx.TraceID().String()
 	}
 
-	res, err := h.repo.EnqueueJob(c.Request.Context(), orderID, order.TenantID, traceID, rawBody)
+	res, err := h.repo.EnqueueJob(c.Request.Context(), orderID, order.TenantID, traceID, traceParent, rawBody)
 	if err != nil {
+		slog.ErrorContext(c.Request.Context(), "error while adding the queue job", "err", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to enqueue sync job"})
 		return
 	}
@@ -117,4 +125,22 @@ func (h *handlers) GetOrderSync(c *gin.Context) {
 		"created_at":   job.CreatedAt,
 		"updated_at":   job.UpdatedAt,
 	})
+}
+
+func (h *handlers) GetMetrics(c *gin.Context) {
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+	defer cancel()
+
+	if m, err := h.repo.GetQueueMetrics(ctx); err == nil {
+		components.QueueDepth.Set(m.QueueDepth)
+		components.OldestPendingJobAge.Set(m.OldestPendingAge)
+		components.JobRetries.Set(m.Retries)
+		components.JobsDeadLettered.Set(m.DeadLettered)
+		components.JobsDispatched.Set(m.Dispatched)
+		components.JobsEnqueued.Set(m.Enqueued)
+		components.JobsFailed.Set(m.Failed)
+	}
+
+	promhttp.Handler().ServeHTTP(c.Writer, c.Request)
 }

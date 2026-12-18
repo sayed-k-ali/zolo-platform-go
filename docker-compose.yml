@@ -1,0 +1,82 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: SuperAdmin
+      POSTGRES_DB: zolomart
+    ports:
+      - "54321:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infrastructure/database:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d zolomart"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  mock-erp:
+    build: ./mock-erp
+    ports:
+      - "8080:8080"
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    ports:
+      - "16686:16686" # Jaeger UI
+      - "4318:4318"   # OTLP HTTP receiver
+
+  webserver:
+    build: .
+    image: localhost/zolo-sync:local
+    pull_policy: missing
+    command:
+      - "./zoloapp"
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASS=SuperAdmin
+      - DB_NAME=zolomart
+      - ERP_BASE_URL=http://mock-erp:8080
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - APP_ENV=production
+      - LOG_LEVEL=info
+      - SERVER_PORT=8081
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mock-erp:
+        condition: service_started
+      jaeger:
+        condition: service_started
+
+  worker:
+    image: localhost/zolo-sync:local
+    command: "./zoloapp -mode=worker"
+    deploy:
+      replicas: 2
+    stop_grace_period: 15s
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASS=SuperAdmin
+      - DB_NAME=zolomart
+      - ERP_BASE_URL=http://mock-erp:8080
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - APP_ENV=production
+      - LOG_LEVEL=info
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mock-erp:
+        condition: service_started
+      jaeger:
+        condition: service_started
+
+volumes:
+  pgdata:

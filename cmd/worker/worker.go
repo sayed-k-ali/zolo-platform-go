@@ -15,6 +15,10 @@ import (
 	"zolo-platform-go/internal/db"
 	"zolo-platform-go/internal/erp"
 	"zolo-platform-go/internal/tenant"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 var (
@@ -92,8 +96,19 @@ func runLoop(ctx context.Context) {
 }
 
 func processJob(ctx context.Context, job *db.SyncJob) {
+	carrier := propagation.MapCarrier{"traceparent": job.TraceParent.String}
+	parentCtx := otel.GetTextMapPropagator().Extract(ctx, carrier)
+
+	spanCtx, span := otel.Tracer("zolo-worker").Start(parentCtx, "process_order")
+	span.SetAttributes(
+		attribute.String("order.id", job.OrderID),
+		attribute.String("tenant.id", job.TenantID),
+		attribute.Int("job.attempt", job.Attempts),
+	)
+	defer span.End()
+
 	// Detached timeout for the ERP HTTP call so SIGTERM lets the in-flight job finish cleanly.
-	erpCtx, erpCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	erpCtx, erpCancel := context.WithTimeout(context.WithoutCancel(spanCtx), 10*time.Second)
 	defer erpCancel()
 
 	// Fresh short timeout for Postgres status writes so a slow ERP call never causes

@@ -1,3 +1,7 @@
+application:
+  environment: ${APP_ENV}
+  log_level: ${LOG_LEVEL}
+  server_port: ${SERVER_PORT}
 database:
   host: ${DB_HOST}
   port: ${DB_PORT}

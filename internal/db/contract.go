@@ -16,6 +16,7 @@ type SyncJob struct {
 	MaxAttempts int
 	LastError   sql.NullString
 	TraceID     sql.NullString
+	TraceParent sql.NullString
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Payload     []byte
@@ -26,6 +27,16 @@ type EnqueueResult struct {
 	Created bool
 }
 
+type QueueMetrics struct {
+	QueueDepth       float64
+	OldestPendingAge float64
+	Enqueued         float64
+	Dispatched       float64
+	Failed           float64
+	DeadLettered     float64
+	Retries          float64
+}
+
 var (
 	ErrDatabaseUnreachable   = errors.New("database unreachable")
 	ErrDatabasePoolExhausted = errors.New("database connection pool exhausted")
@@ -33,10 +44,11 @@ var (
 )
 
 type Repository interface {
-	EnqueueJob(ctx context.Context, orderID, tenantID, traceID string, payload []byte) (EnqueueResult, error)
+	EnqueueJob(ctx context.Context, orderID, tenantID, traceID, traceParent string, payload []byte) (EnqueueResult, error)
 	GetJobByOrderID(ctx context.Context, orderID string) (*SyncJob, error)
 	FailJob(ctx context.Context, job *SyncJob, errMsg string, retryAfter time.Duration) error
 	CompleteJob(ctx context.Context, id string) error
 	ClaimJob(ctx context.Context) (*SyncJob, error)
 	PoolCheck(ctx context.Context) error
+	GetQueueMetrics(ctx context.Context) (QueueMetrics, error)
 }

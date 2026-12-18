@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"time"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 // ErrPermanent marks non-retryable errors (e.g., 4xx validation rejections)
@@ -31,19 +33,23 @@ func NewClient(baseURL string) *Client {
 }
 
 func (c *Client) PostOrder(ctx context.Context, orderID, endpoint string, payload any) error {
-	slog.InfoContext(ctx, "hitting endpoint", "endpoint", endpoint)
+	httpCtx, httpSpan := otel.Tracer("zolo-worker").Start(ctx, "erp.post_order")
+	defer httpSpan.End()
+
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Errorf("%w: marshal payload: %v", ErrPermanent, err)
 	}
 
 	url := c.baseURL + endpoint
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(httpCtx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("%w: build request: %v", ErrPermanent, err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Order-Id", orderID)
+
+	otel.GetTextMapPropagator().Inject(httpCtx, propagation.HeaderCarrier(req.Header))
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {

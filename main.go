@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"flag"
+	"log"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 	"zolo-platform-go/cmd/webserver"
 	"zolo-platform-go/cmd/worker"
 	"zolo-platform-go/internal/components"
@@ -18,13 +21,11 @@ const (
 )
 
 var (
-	runmode  string
-	loglevel string
+	runmode string
 )
 
 func init() {
 	flag.StringVar(&runmode, "mode", apiMode, "app runmode")
-	flag.StringVar(&loglevel, "loglevel", "info", "log level: debug|info|warn|error")
 	flag.Parse()
 
 }
@@ -35,7 +36,20 @@ func main() {
 	signal.Notify(stopChan, os.Interrupt, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM)
 
 	config.Init()
-	components.InitLogger(loglevel)
+	components.InitLogger(config.Get().Application.LogLevel)
+	components.InitMetrics()
+
+	mainCtx := context.Background()
+
+	shutdownTracer, err := components.InitTracer(mainCtx, "zolo-"+runmode)
+	if err != nil {
+		log.Fatalf("failed to init tracer: %v", err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(mainCtx, 5*time.Second)
+		defer cancel()
+		_ = shutdownTracer(ctx)
+	}()
 
 	var stopFunc func()
 
