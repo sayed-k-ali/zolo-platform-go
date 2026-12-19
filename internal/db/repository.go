@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+	"zolo-platform-go/internal/components"
 )
 
 type repository struct {
@@ -47,6 +48,15 @@ func (r *repository) EnqueueJob(ctx context.Context, orderID, tenantID, traceID,
 		&res.Job.UpdatedAt,
 		&res.Created,
 	)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		components.LogWithTrace(ctx).Warn("duplicate order skipped",
+			"order_id", orderID,
+			"tenant_id", tenantID,
+		)
+		job, err := r.GetJobByOrderID(ctx, orderID)
+		return EnqueueResult{Job: *job, Created: true}, err
+	}
 
 	return res, err
 }
