@@ -32,14 +32,19 @@ func InitLogger(logLevel string) {
 }
 
 func log(ctx context.Context, level slog.Level, msg string, args ...any) {
+	l := logger
+	if l == nil {
+		l = slog.Default()
+	}
 	sc := trace.SpanFromContext(ctx).SpanContext()
 	if sc.IsValid() {
-		logger.With(
+		l.With(
 			"trace_id", sc.TraceID().String(),
 			"span_id", sc.SpanID().String(),
 		).Log(ctx, level, msg, args...)
+		return
 	}
-	logger.Log(ctx, level, msg, args...)
+	l.Log(ctx, level, msg, args...)
 }
 
 func Info(ctx context.Context, msg string, args ...any) {

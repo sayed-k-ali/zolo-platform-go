@@ -64,6 +64,18 @@ func (c *Client) PostOrder(ctx context.Context, orderID, endpoint string, payloa
 
 	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
+		var erpErr struct {
+			Message string `json:"message"`
+			Error   string `json:"error"`
+		}
+		if err := json.Unmarshal(respBody, &erpErr); err == nil {
+			if erpErr.Message != "" {
+				return fmt.Errorf("%w: %s", ErrPermanent, erpErr.Message)
+			}
+			if erpErr.Error != "" {
+				return fmt.Errorf("%w: %s", ErrPermanent, erpErr.Error)
+			}
+		}
 		return fmt.Errorf("%w: ERP returned %d: %s", ErrPermanent, resp.StatusCode, string(respBody))
 	}
 

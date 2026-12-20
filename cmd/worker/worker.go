@@ -122,7 +122,7 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 		}
 	}
 
-	logger.Debug(ctx, "processing order", "order_id", job.OrderID, "tenant_id", job.TenantID, "attempt", job.Attempts)
+	logger.Info(ctx, "processing order", "order_id", job.OrderID, "tenant_id", job.TenantID, "attempt", job.Attempts)
 
 	// 1. Validate & resolve tenant mapper (permanent failure if unknown)
 	mapper, err := tenant.Resolve(job.TenantID)
@@ -138,7 +138,7 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 	// 2. Unmarshal stored order payload (permanent failure if corrupt)
 	var order tenant.Order
 	if err := json.Unmarshal(job.Payload, &order); err != nil {
-		logger.Error(ctx, "invalid order payload JSON, dead-lettering", "order_id", job.OrderID, "error", err)
+		logger.Error(spanCtx, "invalid order payload JSON, dead-lettering", "order_id", job.OrderID, "error", err)
 		writeStatus(func(dbCtx context.Context) error {
 			return markDeadLetter(dbCtx, job, "invalid stored order JSON: "+err.Error())
 		})
@@ -148,7 +148,7 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 	// 3. Map payload to tenant ERP schema (permanent failure if validation fails)
 	mapped, err := mapper.Map(order)
 	if err != nil {
-		logger.Error(ctx, "tenant mapping failed, dead-lettering", "order_id", job.OrderID, "error", err)
+		logger.Error(spanCtx, "tenant mapping failed, dead-lettering", "order_id", job.OrderID, "error", err)
 		writeStatus(func(dbCtx context.Context) error {
 			return markDeadLetter(dbCtx, job, "tenant mapping failed: "+err.Error())
 		})
@@ -159,7 +159,7 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 	if err := erpClient.PostOrder(erpCtx, job.OrderID, mapped.Endpoint, mapped.Payload); err != nil {
 		if errors.Is(err, erp.ErrPermanent) {
 			// 4xx validation error -> fail fast to DEAD_LETTER
-			logger.Error(ctx, "permanent ERP rejection, dead-lettering", "order_id", job.OrderID, "error", err)
+			logger.Error(spanCtx, "permanent ERP rejection, dead-lettering", "order_id", job.OrderID, "error", err)
 			writeStatus(func(dbCtx context.Context) error {
 				return markDeadLetter(dbCtx, job, err.Error())
 			})
@@ -168,7 +168,7 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 
 		// 5xx, timeout, or connection error -> retry with exponential backoff + jitter
 		backoff := calcBackoff(job.Attempts)
-		logger.Warn(ctx, "transient ERP error, scheduling retry",
+		logger.Warn(spanCtx, "transient ERP error, scheduling retry",
 			"order_id", job.OrderID,
 			"attempt", job.Attempts,
 			"max_attempts", job.MaxAttempts,
@@ -185,7 +185,7 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 	writeStatus(func(dbCtx context.Context) error {
 		return repo.CompleteJob(dbCtx, job.ID)
 	})
-	logger.Debug(ctx, "order synced successfully", "order_id", job.OrderID, "tenant_id", job.TenantID, "endpoint", mapped.Endpoint)
+	logger.Info(spanCtx, "order synced successfully", "order_id", job.OrderID, "tenant_id", job.TenantID, "endpoint", mapped.Endpoint)
 }
 
 func markDeadLetter(ctx context.Context, job *db.SyncJob, reason string) error {

@@ -114,17 +114,65 @@ func (h *handlers) GetOrderSync(c *gin.Context) {
 		return
 	}
 
+	var lastErr *string
+	var reason *string
+	if job.LastError.Valid && job.LastError.String != "" {
+		cleaned := cleanReason(job.LastError.String)
+		lastErr = &cleaned
+		reason = &cleaned
+	}
+
+	var traceID *string
+	if job.TraceID.Valid && job.TraceID.String != "" {
+		s := job.TraceID.String
+		traceID = &s
+	}
+
 	c.JSON(http.StatusOK, gin.H{
 		"order_id":     job.OrderID,
 		"tenant_id":    job.TenantID,
 		"status":       job.Status,
+		"reason":       reason,
 		"attempts":     job.Attempts,
 		"max_attempts": job.MaxAttempts,
-		"last_error":   job.LastError,
-		"trace_id":     job.TraceID,
+		"last_error":   lastErr,
+		"trace_id":     traceID,
 		"created_at":   job.CreatedAt,
 		"updated_at":   job.UpdatedAt,
 	})
+}
+
+func cleanReason(raw string) string {
+	s := strings.TrimSpace(raw)
+	s = strings.TrimPrefix(s, "permanent ERP error: ")
+	s = strings.TrimPrefix(s, "tenant mapping failed: ")
+	s = strings.TrimPrefix(s, "invalid order payload JSON: ")
+
+	// If there's an ERP returned status code prefix, strip it
+	if idx := strings.Index(s, "ERP returned "); idx != -1 {
+		colonIdx := strings.Index(s[idx:], ": ")
+		if colonIdx != -1 {
+			s = strings.TrimSpace(s[idx+colonIdx+2:])
+		}
+	}
+
+	// If the string is a JSON object like {"error":"...","message":"..."}, parse message or error
+	if strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}") {
+		var parse struct {
+			Message string `json:"message"`
+			Error   string `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(s), &parse); err == nil {
+			if parse.Message != "" {
+				return parse.Message
+			}
+			if parse.Error != "" {
+				return parse.Error
+			}
+		}
+	}
+
+	return s
 }
 
 func (h *handlers) GetMetrics(c *gin.Context) {

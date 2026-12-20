@@ -10,16 +10,18 @@ import (
 )
 
 func NewRouter() *gin.Engine {
-
 	dbInstance := components.LoadDatabase(config.Get())
 	repo := db.NewRepository(dbInstance)
+	return NewRouterWithRepo(repo)
+}
 
+func NewRouterWithRepo(repo db.Repository) *gin.Engine {
 	h := handlers{repo}
 
 	r := gin.New()
 
 	r.Use(gin.Recovery())
-	r.Use(otelgin.Middleware("zoloapp"))
+	r.Use(otelgin.Middleware("zolo-api"))
 	r.Use(JSONLoggingMiddleware())
 
 	r.GET("/healthz", h.HealthZ)
