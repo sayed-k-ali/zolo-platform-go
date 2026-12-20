@@ -69,7 +69,7 @@ func TestWorker_Kill9_SubprocessRecovery(t *testing.T) {
 
 	// 1. Clean & Seed Job (scheduled 10s in future to prevent ambient background workers from stealing it)
 	orderID := "ord_kill9_crash_test"
-	_, _ = dbConn.ExecContext(ctx, "DELETE FROM sync_jobs WHERE order_id = $1", orderID)
+	_, _ = dbConn.ExecContext(ctx, "DELETE FROM sync_jobs WHERE order_id = $1 OR status = 'PENDING'", orderID)
 
 	payload := []byte(`{"order_id":"ord_kill9_crash_test","tenant_id":"tenant_alpha","items":[{"sku":"A","qty":1}]}`)
 	res, err := repoInstance.EnqueueJob(ctx, orderID, "tenant_alpha", "trace-kill9", "", payload)

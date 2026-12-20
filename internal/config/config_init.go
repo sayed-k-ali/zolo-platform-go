@@ -48,28 +48,41 @@ func loadConfigFromFile() *Config {
 		log.Fatalf("error parsing config file to golang struct, %v", err)
 	}
 
-	// Apply environment variable fallbacks if empty
-	if cfg.Database.Host == "" {
-		cfg.Database.Host = getEnvOrDefault("DB_HOST", "127.0.0.1")
-	}
-	if cfg.Database.Port == 0 {
-		if p, err := strconv.ParseUint(os.Getenv("DB_PORT"), 10, 16); err == nil && p > 0 {
-			cfg.Database.Port = uint16(p)
-		} else {
-			cfg.Database.Port = 54321
-		}
-	}
-	if cfg.Database.User == "" {
-		cfg.Database.User = getEnvOrDefault("DB_USER", "postgres")
-	}
-	if cfg.Database.Pass == "" {
-		cfg.Database.Pass = getEnvOrDefault("DB_PASS", "SuperAdmin")
-	}
-	if cfg.Database.Name == "" {
-		cfg.Database.Name = getEnvOrDefault("DB_NAME", "zolomart")
+	return &cfg
+}
+
+func Init() {
+	appConfig = loadConfigFromFile()
+}
+
+func InitMockConfig() {
+	port := uint16(54321)
+	if p, err := strconv.ParseUint(os.Getenv("DB_PORT"), 10, 16); err == nil && p > 0 {
+		port = uint16(p)
 	}
 
-	return &cfg
+	serverPort := 8081
+	if sp, err := strconv.Atoi(os.Getenv("SERVER_PORT")); err == nil && sp > 0 {
+		serverPort = sp
+	}
+
+	appConfig = &Config{
+		Application: application{
+			Environment: getEnvOrDefault("APP_ENV", "test"),
+			LogLevel:    getEnvOrDefault("LOG_LEVEL", "info"),
+			ServerPort:  serverPort,
+		},
+		Database: database{
+			Host: getEnvOrDefault("DB_HOST", "127.0.0.1"),
+			Port: port,
+			User: getEnvOrDefault("DB_USER", "postgres"),
+			Pass: getEnvOrDefault("DB_PASS", "SuperAdmin"),
+			Name: getEnvOrDefault("DB_NAME", "zolomart"),
+		},
+		ERP: erp{
+			BaseURL: getEnvOrDefault("ERP_BASE_URL", "http://127.0.0.1:8080"),
+		},
+	}
 }
 
 func getEnvOrDefault(key, fallback string) string {
@@ -77,10 +90,6 @@ func getEnvOrDefault(key, fallback string) string {
 		return val
 	}
 	return fallback
-}
-
-func Init() {
-	appConfig = loadConfigFromFile()
 }
 
 func Get() *Config {

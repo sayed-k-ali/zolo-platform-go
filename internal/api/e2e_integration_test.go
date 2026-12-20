@@ -13,9 +13,12 @@ import (
 
 	"database/sql"
 
-	_ "github.com/lib/pq"
+	"zolo-platform-go/cmd/worker"
 	"zolo-platform-go/internal/api"
+	"zolo-platform-go/internal/config"
 	"zolo-platform-go/internal/db"
+
+	_ "github.com/lib/pq"
 )
 
 func TestE2E_API_Worker_Pipeline(t *testing.T) {
@@ -39,10 +42,21 @@ func TestE2E_API_Worker_Pipeline(t *testing.T) {
 		t.Skipf("Skipping E2E test: DB ping failed at %s: %v", dbURL, err)
 	}
 
+	// Verify mock-erp is reachable (requires running mock-erp)
+	erpCheckResp, err := http.Get(erpBaseURL + "/_control/mode")
+	if err != nil || erpCheckResp.StatusCode != http.StatusOK {
+		t.Skipf("Skipping E2E test: mock-erp is not reachable at %s (requires running mock-erp)", erpBaseURL)
+	}
+	_ = erpCheckResp.Body.Close()
+
 	repoInstance := db.NewRepository(dbConn)
 
-	// Reset Mock ERP state if available
+	// Reset Mock ERP state
 	_, _ = http.Post(erpBaseURL+"/_control/reset", "application/json", nil)
+
+	config.InitMockConfig()
+	stopWorker := worker.Start()
+	defer stopWorker()
 
 	// Initialize API Router with real DB Repository
 	router := api.NewRouterWithRepo(repoInstance)
