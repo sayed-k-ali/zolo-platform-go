@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 	"zolo-platform-go/internal/components"
+	"zolo-platform-go/internal/components/logger"
 	"zolo-platform-go/internal/db"
 	"zolo-platform-go/internal/tenant"
 
@@ -82,7 +82,7 @@ func (h *handlers) PostOrderSync(c *gin.Context) {
 
 	res, err := h.repo.EnqueueJob(c.Request.Context(), orderID, order.TenantID, traceID, traceParent, rawBody)
 	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "error while adding the queue job", "err", err)
+		logger.Error(c.Request.Context(), "error while adding the queue job", "err", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to enqueue sync job"})
 		return
 	}
@@ -105,7 +105,7 @@ func (h *handlers) GetOrderSync(c *gin.Context) {
 
 	job, err := h.repo.GetJobByOrderID(c.Request.Context(), orderID)
 	if err != nil {
-		slog.Error("failed to get sync job", "order_id", orderID, "error", err)
+		logger.Error(c.Request.Context(), "failed to get sync job", "order_id", orderID, "error", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to query sync status"})
 		return
 	}

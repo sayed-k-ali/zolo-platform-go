@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"zolo-platform-go/internal/components"
+	"zolo-platform-go/internal/components/logger"
 	"zolo-platform-go/internal/config"
 	"zolo-platform-go/internal/db"
 	"zolo-platform-go/internal/erp"
@@ -117,16 +118,17 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 		dbCtx, dbCancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer dbCancel()
 		if err := fn(dbCtx); err != nil {
-			slog.Error("failed to update job status", "order_id", job.OrderID, "error", err)
+			logger.Error(ctx, "failed to update job status", "order_id", job.OrderID, "error", err)
 		}
 	}
 
-	slog.Info("processing order", "order_id", job.OrderID, "tenant_id", job.TenantID, "attempt", job.Attempts)
+	logger.Debug(ctx, "processing order", "order_id", job.OrderID, "tenant_id", job.TenantID, "attempt", job.Attempts)
 
 	// 1. Validate & resolve tenant mapper (permanent failure if unknown)
 	mapper, err := tenant.Resolve(job.TenantID)
 	if err != nil {
-		slog.Error("unknown tenant, dead-lettering", "order_id", job.OrderID, "tenant_id", job.TenantID, "error", err)
+		logger.Error(ctx, "unknown tenant, dead-lettering", "order_id", job.OrderID, "tenant_id", job.TenantID, "error", err)
+
 		writeStatus(func(dbCtx context.Context) error {
 			return markDeadLetter(dbCtx, job, err.Error())
 		})
@@ -136,7 +138,7 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 	// 2. Unmarshal stored order payload (permanent failure if corrupt)
 	var order tenant.Order
 	if err := json.Unmarshal(job.Payload, &order); err != nil {
-		slog.Error("invalid order payload JSON, dead-lettering", "order_id", job.OrderID, "error", err)
+		logger.Error(ctx, "invalid order payload JSON, dead-lettering", "order_id", job.OrderID, "error", err)
 		writeStatus(func(dbCtx context.Context) error {
 			return markDeadLetter(dbCtx, job, "invalid stored order JSON: "+err.Error())
 		})
@@ -146,7 +148,7 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 	// 3. Map payload to tenant ERP schema (permanent failure if validation fails)
 	mapped, err := mapper.Map(order)
 	if err != nil {
-		slog.Error("tenant mapping failed, dead-lettering", "order_id", job.OrderID, "error", err)
+		logger.Error(ctx, "tenant mapping failed, dead-lettering", "order_id", job.OrderID, "error", err)
 		writeStatus(func(dbCtx context.Context) error {
 			return markDeadLetter(dbCtx, job, "tenant mapping failed: "+err.Error())
 		})
@@ -157,7 +159,7 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 	if err := erpClient.PostOrder(erpCtx, job.OrderID, mapped.Endpoint, mapped.Payload); err != nil {
 		if errors.Is(err, erp.ErrPermanent) {
 			// 4xx validation error -> fail fast to DEAD_LETTER
-			slog.Error("permanent ERP rejection, dead-lettering", "order_id", job.OrderID, "error", err)
+			logger.Error(ctx, "permanent ERP rejection, dead-lettering", "order_id", job.OrderID, "error", err)
 			writeStatus(func(dbCtx context.Context) error {
 				return markDeadLetter(dbCtx, job, err.Error())
 			})
@@ -166,7 +168,7 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 
 		// 5xx, timeout, or connection error -> retry with exponential backoff + jitter
 		backoff := calcBackoff(job.Attempts)
-		slog.Warn("transient ERP error, scheduling retry",
+		logger.Warn(ctx, "transient ERP error, scheduling retry",
 			"order_id", job.OrderID,
 			"attempt", job.Attempts,
 			"max_attempts", job.MaxAttempts,
@@ -183,7 +185,7 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 	writeStatus(func(dbCtx context.Context) error {
 		return repo.CompleteJob(dbCtx, job.ID)
 	})
-	slog.Info("order synced successfully", "order_id", job.OrderID, "tenant_id", job.TenantID, "endpoint", mapped.Endpoint)
+	logger.Debug(ctx, "order synced successfully", "order_id", job.OrderID, "tenant_id", job.TenantID, "endpoint", mapped.Endpoint)
 }
 
 func markDeadLetter(ctx context.Context, job *db.SyncJob, reason string) error {

@@ -12,6 +12,7 @@ import (
 	"zolo-platform-go/cmd/webserver"
 	"zolo-platform-go/cmd/worker"
 	"zolo-platform-go/internal/components"
+	"zolo-platform-go/internal/components/logger"
 	"zolo-platform-go/internal/config"
 )
 
@@ -36,7 +37,7 @@ func main() {
 	signal.Notify(stopChan, os.Interrupt, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM)
 
 	config.Init()
-	components.InitLogger(config.Get().Application.LogLevel)
+	logger.InitLogger(config.Get().Application.LogLevel)
 	components.InitMetrics()
 
 	mainCtx := context.Background()

@@ -1,10 +1,9 @@
 package api
 
 import (
-	"log/slog"
 	"net/http"
 	"time"
-	"zolo-platform-go/internal/components"
+	"zolo-platform-go/internal/components/logger"
 
 	"github.com/gin-gonic/gin"
 )
@@ -20,17 +19,23 @@ func JSONLoggingMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		logLevel := slog.LevelInfo
 		if ctx.Writer.Status() > http.StatusBadRequest {
-			logLevel = slog.LevelError
+			logger.Error(ctx, "request error!",
+				"http_request",
+				"method", ctx.Request.Method,
+				"path", path,
+				"status", ctx.Writer.Status(),
+				"latency", time.Since(start).Milliseconds(),
+			)
+		} else {
+			logger.Info(ctx, "request completed!",
+				"http_request",
+				"method", ctx.Request.Method,
+				"path", path,
+				"status", ctx.Writer.Status(),
+				"latency", time.Since(start).Milliseconds(),
+			)
 		}
 
-		components.LogWithTrace(ctx.Request.Context()).Log(ctx, logLevel,
-			"http_request",
-			"method", ctx.Request.Method,
-			"path", path,
-			"status", ctx.Writer.Status(),
-			"latency", time.Since(start).Milliseconds(),
-		)
 	}
 }

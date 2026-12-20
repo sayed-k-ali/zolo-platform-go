@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"time"
-	"zolo-platform-go/internal/components"
+	"zolo-platform-go/internal/components/logger"
 )
 
 type repository struct {
@@ -50,7 +50,7 @@ func (r *repository) EnqueueJob(ctx context.Context, orderID, tenantID, traceID,
 	)
 
 	if errors.Is(err, sql.ErrNoRows) {
-		components.LogWithTrace(ctx).Warn("duplicate order skipped",
+		logger.Warn(ctx, "duplicate order skipped",
 			"order_id", orderID,
 			"tenant_id", tenantID,
 		)
