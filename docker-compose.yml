@@ -31,8 +31,7 @@ services:
     build: .
     image: localhost/zolo-sync:local
     pull_policy: missing
-    command:
-      - "./zoloapp"
+    command: "./zoloapp -mode=api"
     environment:
       - DB_HOST=postgres
       - DB_PORT=5432
