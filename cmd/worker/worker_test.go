@@ -14,9 +14,9 @@ import (
 )
 
 type mockWorkerRepo struct {
-	mu           sync.Mutex
-	completed    map[string]bool
-	failed       map[string]struct {
+	mu        sync.Mutex
+	completed map[string]bool
+	failed    map[string]struct {
 		errMsg     string
 		retryAfter time.Duration
 		attempts   int

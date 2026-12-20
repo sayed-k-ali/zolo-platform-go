@@ -255,4 +255,3 @@ func (r *repository) ReplayJob(ctx context.Context, orderID string) error {
 	}
 	return nil
 }
-

@@ -29,10 +29,18 @@ jobs:
           go-version: '1.27.3'
           cache: true
 
+      - name: Download Go Dependencies
+        run: go mod download
+
       - name: Verify Code Formatting & Vet
         run: |
           go vet ./...
-          test -z "$(gofmt -l .)"
+          UNFORMATTED=$(gofmt -l .)
+          if [ -n "$UNFORMATTED" ]; then
+            echo "The following files require gofmt formatting:"
+            echo "$UNFORMATTED"
+            exit 1
+          fi
 
       - name: Run Fast Unit Tests
         run: go test -v ./internal/tenant/... ./cmd/worker -run "TestCalculateLineCents|TestTenantAlpha_Map|TestTenantBeta_Map|TestResolve_UnknownTenant|TestCalcBackoff|TestProcessJob_Scenarios"

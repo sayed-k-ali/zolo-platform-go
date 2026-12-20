@@ -165,7 +165,7 @@ func TestTenantBeta_Map(t *testing.T) {
 				ExternalRef: "CUST-882",
 			},
 			Items: []OrderItem{
-				{SKU: "SKU-MILO-1KG", Qty: 10, UnitPrice: 18.50, DiscountPercent: 10}, // 16650
+				{SKU: "SKU-MILO-1KG", Qty: 10, UnitPrice: 18.50, DiscountPercent: 10},  // 16650
 				{SKU: "SKU-NESTUM-500G", Qty: 5, UnitPrice: 12.00, DiscountPercent: 0}, // 6000
 			},
 		}
