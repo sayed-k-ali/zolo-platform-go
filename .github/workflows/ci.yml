@@ -13,10 +13,36 @@ permissions:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 1. Code Quality & Integration Testing against Real Postgres
+  # 1. Fast Unit Tests & Code Quality Checks (In-Memory, No DB Required)
   # ---------------------------------------------------------------------------
-  lint-and-test:
-    name: Lint & Integration Tests
+  unit-tests:
+    name: Unit Tests & Code Formatting
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache: true
+
+      - name: Verify Code Formatting & Vet
+        run: |
+          go vet ./...
+          test -z "$(gofmt -l .)"
+
+      - name: Run Fast Unit Tests
+        run: go test -v ./internal/tenant/... ./cmd/worker -run "TestCalculateLineCents|TestTenantAlpha_Map|TestTenantBeta_Map|TestResolve_UnknownTenant|TestCalcBackoff|TestProcessJob_Scenarios"
+
+  # ---------------------------------------------------------------------------
+  # 2. End-to-End & Pipeline Integration Tests (Real Postgres Container)
+  # ---------------------------------------------------------------------------
+  e2e-integration-tests:
+    name: E2E Integration Tests (PostgreSQL)
+    needs: [unit-tests]
     runs-on: ubuntu-latest
 
     services:
@@ -41,25 +67,20 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.22'
+          go-version: '1.27.3'
           cache: true
-
-      - name: Verify Code Formatting & Vet
-        run: |
-          go vet ./...
-          test -z "$(gofmt -l .)"
 
       - name: Initialize Database Schema
         run: |
-          PGPASSWORD=SuperAdmin psql -h localhost -U postgres -d zolomart -f infrastructure/database/initdb.sql
+          docker exec -i $(docker ps -q --filter ancestor=postgres:16-alpine) psql -U postgres -d zolomart < infrastructure/database/initdb.sql
 
-      - name: Run Unit & Integration Tests
+      - name: Run E2E API & Worker Crash Recovery Integration Tests
         env:
           TEST_DB_URL: "postgres://postgres:SuperAdmin@localhost:5432/zolomart?sslmode=disable"
-        run: go test -v -race ./...
+        run: go test -v -race ./internal/api/... ./cmd/worker/...
 
   # ---------------------------------------------------------------------------
-  # 2. Infrastructure as Code Validation & Testing (OpenTofu)
+  # 3. Infrastructure as Code Validation & Testing (OpenTofu)
   # ---------------------------------------------------------------------------
   iac-checks:
     name: OpenTofu IaC Checks
@@ -91,11 +112,11 @@ jobs:
         run: tofu test
 
   # ---------------------------------------------------------------------------
-  # 3. Single Artifact Build & Trivy Vulnerability Security Scanning
+  # 4. Single Artifact Build & Trivy Vulnerability Security Scanning
   # ---------------------------------------------------------------------------
   build-and-scan:
     name: Container Build & Trivy Vulnerability Scan
-    needs: [lint-and-test, iac-checks]
+    needs: [unit-tests, e2e-integration-tests, iac-checks]
     runs-on: ubuntu-latest
 
     outputs:
@@ -137,7 +158,7 @@ jobs:
           severity: 'CRITICAL'
 
   # ---------------------------------------------------------------------------
-  # 4. Deploy to Staging Environment
+  # 5. Deploy to Staging Environment
   # ---------------------------------------------------------------------------
   deploy-staging:
     name: Deploy to Staging
@@ -152,7 +173,7 @@ jobs:
           echo "Status: Staging deployment successful."
 
   # ---------------------------------------------------------------------------
-  # 5. Deploy to Production Environment (Behind Manual Approval Gate)
+  # 6. Deploy to Production Environment (Behind Manual Approval Gate)
   # ---------------------------------------------------------------------------
   deploy-production:
     name: Deploy to Production

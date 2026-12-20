@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "zolo-ops": {
+      "command": "./zolo-platform-go",
+      "args": [
+        "-mode=mcp"
+      ],
+      "env": {
+        "APP_ENV": "local"
+      }
+    }
+  }
+}
