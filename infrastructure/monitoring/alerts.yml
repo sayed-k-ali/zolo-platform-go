@@ -1,0 +1,52 @@
+# Prometheus Alerting Rules for ZOLO Order Sync Service
+# Complies with Part 3e: Multi-window multi-burn-rate alerting on SLO.
+
+groups:
+  - name: zolo_order_sync_slo_alerts
+    rules:
+      - alert: ZoloOrderSyncCriticalBurnRate
+        expr: |
+          (
+            sum(rate(zolo_jobs_failed_total[1h])) + sum(rate(zolo_jobs_dead_lettered_total[1h]))
+          ) / sum(rate(zolo_jobs_enqueued_total[1h])) > (14.4 * 0.005)
+          and
+          (
+            sum(rate(zolo_jobs_failed_total[5m])) + sum(rate(zolo_jobs_dead_lettered_total[5m]))
+          ) / sum(rate(zolo_jobs_enqueued_total[5m])) > (14.4 * 0.005)
+        for: 2m
+        labels:
+          severity: critical
+          tier: platform
+        annotations:
+          summary: "ZOLO Order Sync: Fast SLO budget burn (14.4x burn rate)"
+          description: "High error rate is rapidly burning the 30-day error budget (consuming >2% in 1 hour). Upstream ERP or workers may be failing."
+          runbook_url: "https://github.com/sayed-k-ali/zolo-platform-go/blob/master/RUNBOOK.md#1-orders-piling-up-in-pending-stalled-queue"
+
+      - alert: ZoloOrderSyncElevatedBurnRate
+        expr: |
+          (
+            sum(rate(zolo_jobs_failed_total[6h])) + sum(rate(zolo_jobs_dead_lettered_total[6h]))
+          ) / sum(rate(zolo_jobs_enqueued_total[6h])) > (6.0 * 0.005)
+          and
+          (
+            sum(rate(zolo_jobs_failed_total[30m])) + sum(rate(zolo_jobs_dead_lettered_total[30m]))
+          ) / sum(rate(zolo_jobs_enqueued_total[30m])) > (6.0 * 0.005)
+        for: 15m
+        labels:
+          severity: warning
+          tier: platform
+        annotations:
+          summary: "ZOLO Order Sync: Slow SLO budget burn (6x burn rate)"
+          description: "Persistent failure rate is consuming the monthly error budget (>5% in 6 hours). Investigate tenant payload validation errors or intermittent ERP drops."
+          runbook_url: "https://github.com/sayed-k-ali/zolo-platform-go/blob/master/RUNBOOK.md#2-investigating-specific-failed-orders"
+
+      - alert: ZoloOrderSyncQueueStalled
+        expr: zolo_oldest_pending_job_age_seconds > 60
+        for: 2m
+        labels:
+          severity: critical
+          tier: platform
+        annotations:
+          summary: "ZOLO Order Sync: Queue backlog is stalled"
+          description: "Oldest pending job has exceeded 60 seconds (current age: {{ $value }}s). Workers may be deadlocked, down, or failing to acquire DB leases."
+          runbook_url: "https://github.com/sayed-k-ali/zolo-platform-go/blob/master/RUNBOOK.md#1-orders-piling-up-in-pending-stalled-queue"
