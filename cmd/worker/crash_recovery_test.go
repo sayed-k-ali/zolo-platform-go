@@ -30,6 +30,12 @@ func TestWorker_Kill9_SubprocessRecovery(t *testing.T) {
 		repoInstance := db.NewRepository(dbConn)
 		ctx := context.Background()
 
+		targetOrder := os.Getenv("TARGET_ORDER_ID")
+		if targetOrder != "" {
+			// Activate target job immediately for this subprocess worker
+			_, _ = dbConn.ExecContext(ctx, "UPDATE sync_jobs SET next_run_at = NOW() WHERE order_id = $1", targetOrder)
+		}
+
 		// Worker 1 claims the job (status -> PROCESSING, locked_until -> NOW() + 30s)
 		job, err := repoInstance.ClaimJob(ctx)
 		if err != nil || job == nil {
@@ -61,7 +67,7 @@ func TestWorker_Kill9_SubprocessRecovery(t *testing.T) {
 	repoInstance := db.NewRepository(dbConn)
 	ctx := context.Background()
 
-	// 1. Clean & Seed Job
+	// 1. Clean & Seed Job (scheduled 10s in future to prevent ambient background workers from stealing it)
 	orderID := "ord_kill9_crash_test"
 	_, _ = dbConn.ExecContext(ctx, "DELETE FROM sync_jobs WHERE order_id = $1", orderID)
 
@@ -71,9 +77,15 @@ func TestWorker_Kill9_SubprocessRecovery(t *testing.T) {
 		t.Fatalf("failed to enqueue test job: %v", err)
 	}
 
+	// Delay initial visibility by 10s so only the dedicated subprocess worker claims it
+	_, err = dbConn.ExecContext(ctx, "UPDATE sync_jobs SET next_run_at = NOW() + INTERVAL '10 seconds' WHERE id = $1", res.Job.ID)
+	if err != nil {
+		t.Fatalf("failed to stage test job: %v", err)
+	}
+
 	// 2. Spawn Subprocess Worker
 	cmd := exec.Command(os.Args[0], "-test.run=^TestWorker_Kill9_SubprocessRecovery$")
-	cmd.Env = append(os.Environ(), "RUN_WORKER_SUBPROCESS=1", "TEST_DB_URL="+dbURL)
+	cmd.Env = append(os.Environ(), "RUN_WORKER_SUBPROCESS=1", "TARGET_ORDER_ID="+orderID, "TEST_DB_URL="+dbURL)
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("failed to start worker subprocess: %v", err)
 	}
@@ -125,4 +137,5 @@ func TestWorker_Kill9_SubprocessRecovery(t *testing.T) {
 
 	// Clean up after test
 	_ = repoInstance.CompleteJob(ctx, reclaimedJob.ID)
+	_, _ = dbConn.ExecContext(ctx, "DELETE FROM sync_jobs WHERE order_id = $1", orderID)
 }

@@ -37,6 +37,16 @@ type QueueMetrics struct {
 	Retries          float64
 }
 
+type QueueStats struct {
+	TotalJobs           int
+	Pending             int
+	Processing          int
+	Succeeded           int
+	Failed              int
+	DeadLetter          int
+	OldestPendingAgeSec float64
+}
+
 var (
 	ErrDatabaseUnreachable   = errors.New("database unreachable")
 	ErrDatabasePoolExhausted = errors.New("database connection pool exhausted")
@@ -51,4 +61,6 @@ type Repository interface {
 	ClaimJob(ctx context.Context) (*SyncJob, error)
 	PoolCheck(ctx context.Context) error
 	GetQueueMetrics(ctx context.Context) (QueueMetrics, error)
+	GetQueueStats(ctx context.Context) (*QueueStats, error)
+	ReplayJob(ctx context.Context, orderID string) error
 }

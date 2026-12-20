@@ -88,6 +88,14 @@ func (m *mockWorkerRepo) GetQueueMetrics(ctx context.Context) (db.QueueMetrics, 
 	return db.QueueMetrics{}, nil
 }
 
+func (m *mockWorkerRepo) GetQueueStats(ctx context.Context) (*db.QueueStats, error) {
+	return &db.QueueStats{}, nil
+}
+
+func (m *mockWorkerRepo) ReplayJob(ctx context.Context, orderID string) error {
+	return nil
+}
+
 func TestCalcBackoff(t *testing.T) {
 	t.Run("bounded exponential growth", func(t *testing.T) {
 		for attempt := 1; attempt <= 5; attempt++ {

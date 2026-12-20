@@ -99,6 +99,14 @@ func (m *mockRepo) GetQueueMetrics(ctx context.Context) (db.QueueMetrics, error)
 	return db.QueueMetrics{}, nil
 }
 
+func (m *mockRepo) GetQueueStats(ctx context.Context) (*db.QueueStats, error) {
+	return &db.QueueStats{}, nil
+}
+
+func (m *mockRepo) ReplayJob(ctx context.Context, orderID string) error {
+	return nil
+}
+
 func TestPostOrderSync_IdempotentConcurrentRequests(t *testing.T) {
 	repo := newMockRepo()
 	router := api.NewRouterWithRepo(repo)

@@ -4,11 +4,12 @@ import (
 	"context"
 	"flag"
 	"log"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+	mcpCmd "zolo-platform-go/cmd/mcp"
+	opsCmd "zolo-platform-go/cmd/ops"
 	"zolo-platform-go/cmd/webserver"
 	"zolo-platform-go/cmd/worker"
 	"zolo-platform-go/internal/components"
@@ -19,6 +20,8 @@ import (
 const (
 	apiMode    = "api"
 	workerMode = "worker"
+	opsMode    = "ops"
+	mcpMode    = "mcp"
 )
 
 var (
@@ -26,7 +29,7 @@ var (
 )
 
 func init() {
-	flag.StringVar(&runmode, "mode", apiMode, "app runmode")
+	flag.StringVar(&runmode, "mode", opsMode, "app runmode (api|worker|mcp). if no argument passed, the default mode is CLI ops mode")
 	flag.Parse()
 
 }
@@ -53,21 +56,31 @@ func main() {
 	}()
 
 	var stopFunc func()
+	var mcpDone <-chan struct{}
 
 	switch runmode {
 	case apiMode:
 		stopFunc = webserver.Start()
 	case workerMode:
 		stopFunc = worker.Start()
+	case opsMode:
+		opsCmd.Start()
+		os.Exit(0)
+	case mcpMode:
+		stopFunc, mcpDone = mcpCmd.Start()
 	default:
-		slog.Error("runmode is not valid, the valid options is -mode=<api|worker>. api will be choose as a default mode")
-	}
-
-	for {
-		<-stopChan
-
-		stopFunc()
+		opsCmd.Start()
 		os.Exit(0)
 	}
+
+	select {
+	case <-stopChan:
+	case <-mcpDone:
+	}
+
+	if stopFunc != nil {
+		stopFunc()
+	}
+	os.Exit(0)
 
 }

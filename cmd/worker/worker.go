@@ -118,16 +118,16 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 		dbCtx, dbCancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer dbCancel()
 		if err := fn(dbCtx); err != nil {
-			logger.Error(ctx, "failed to update job status", "order_id", job.OrderID, "error", err)
+			logger.Error(spanCtx, "failed to update job status", "order_id", job.OrderID, "error", err)
 		}
 	}
 
-	logger.Info(ctx, "processing order", "order_id", job.OrderID, "tenant_id", job.TenantID, "attempt", job.Attempts)
+	logger.Debug(spanCtx, "processing order", "order_id", job.OrderID, "tenant_id", job.TenantID, "attempt", job.Attempts)
 
 	// 1. Validate & resolve tenant mapper (permanent failure if unknown)
 	mapper, err := tenant.Resolve(job.TenantID)
 	if err != nil {
-		logger.Error(ctx, "unknown tenant, dead-lettering", "order_id", job.OrderID, "tenant_id", job.TenantID, "error", err)
+		logger.Error(spanCtx, "unknown tenant, dead-lettering", "order_id", job.OrderID, "tenant_id", job.TenantID, "error", err)
 
 		writeStatus(func(dbCtx context.Context) error {
 			return markDeadLetter(dbCtx, job, err.Error())
@@ -181,11 +181,10 @@ func processJob(ctx context.Context, job *db.SyncJob) {
 		return
 	}
 
-	// 5. Mark SUCCEEDED
 	writeStatus(func(dbCtx context.Context) error {
 		return repo.CompleteJob(dbCtx, job.ID)
 	})
-	logger.Info(spanCtx, "order synced successfully", "order_id", job.OrderID, "tenant_id", job.TenantID, "endpoint", mapped.Endpoint)
+	logger.Debug(spanCtx, "order synced successfully", "order_id", job.OrderID, "tenant_id", job.TenantID, "endpoint", mapped.Endpoint)
 }
 
 func markDeadLetter(ctx context.Context, job *db.SyncJob, reason string) error {

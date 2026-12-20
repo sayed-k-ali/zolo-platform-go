@@ -3,6 +3,7 @@ package config
 import (
 	"log"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/viper"
@@ -47,7 +48,35 @@ func loadConfigFromFile() *Config {
 		log.Fatalf("error parsing config file to golang struct, %v", err)
 	}
 
+	// Apply environment variable fallbacks if empty
+	if cfg.Database.Host == "" {
+		cfg.Database.Host = getEnvOrDefault("DB_HOST", "127.0.0.1")
+	}
+	if cfg.Database.Port == 0 {
+		if p, err := strconv.ParseUint(os.Getenv("DB_PORT"), 10, 16); err == nil && p > 0 {
+			cfg.Database.Port = uint16(p)
+		} else {
+			cfg.Database.Port = 54321
+		}
+	}
+	if cfg.Database.User == "" {
+		cfg.Database.User = getEnvOrDefault("DB_USER", "postgres")
+	}
+	if cfg.Database.Pass == "" {
+		cfg.Database.Pass = getEnvOrDefault("DB_PASS", "SuperAdmin")
+	}
+	if cfg.Database.Name == "" {
+		cfg.Database.Name = getEnvOrDefault("DB_NAME", "zolomart")
+	}
+
 	return &cfg
+}
+
+func getEnvOrDefault(key, fallback string) string {
+	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	return fallback
 }
 
 func Init() {

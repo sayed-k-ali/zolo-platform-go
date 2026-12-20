@@ -208,3 +208,51 @@ func (r *repository) GetQueueMetrics(ctx context.Context) (QueueMetrics, error) 
 	)
 	return m, err
 }
+
+func (r *repository) GetQueueStats(ctx context.Context) (*QueueStats, error) {
+	var s QueueStats
+	query := `
+		SELECT 
+			COUNT(*),
+			COUNT(*) FILTER (WHERE status = 'PENDING'),
+			COUNT(*) FILTER (WHERE status = 'PROCESSING'),
+			COUNT(*) FILTER (WHERE status = 'SUCCEEDED'),
+			COUNT(*) FILTER (WHERE status = 'FAILED'),
+			COUNT(*) FILTER (WHERE status = 'DEAD_LETTER'),
+			COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(created_at) FILTER (WHERE status = 'PENDING'))), 0)
+		FROM sync_jobs;
+	`
+	err := r.db.QueryRowContext(ctx, query).Scan(
+		&s.TotalJobs,
+		&s.Pending,
+		&s.Processing,
+		&s.Succeeded,
+		&s.Failed,
+		&s.DeadLetter,
+		&s.OldestPendingAgeSec,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (r *repository) ReplayJob(ctx context.Context, orderID string) error {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE sync_jobs 
+		SET status = 'PENDING', attempts = 0, next_run_at = NOW(), updated_at = NOW() 
+		WHERE order_id = $1 AND status IN ('DEAD_LETTER', 'FAILED')
+	`, orderID)
+	if err != nil {
+		return err
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrRecordNotFound
+	}
+	return nil
+}
+
